@@ -44,8 +44,6 @@ export default function HomeScreen() {
   const [mode, setMode] = useState<'new' | 'first' | 'complete'>('new');
   const [useBluetoothMode, setUseBluetoothMode] = useState(false);
   const [bluetoothConnected, setBluetoothConnected] = useState(false);
-  
-  const [mode, setMode] = useState<'new' | 'first' | 'complete'>('new');
   const [formData, setFormData] = useState({
     ticket_no: '',
     vehicle_no: '',
