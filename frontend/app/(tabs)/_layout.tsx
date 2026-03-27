@@ -34,10 +34,19 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="bluetooth"
+        options={{
+          title: 'Bluetooth',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="bluetooth" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="pending"
         options={{
           title: 'Pending',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color, size}) => (
             <Ionicons name="hourglass-outline" size={size} color={color} />
           ),
         }}

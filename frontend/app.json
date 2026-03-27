@@ -18,7 +18,10 @@
       "bundleIdentifier": "com.mayuri.weighbridge",
       "infoPlist": {
         "NSCameraUsageDescription": "Scan QR codes on tickets",
-        "NSPhotoLibraryUsageDescription": "Save weighment tickets"
+        "NSPhotoLibraryUsageDescription": "Save weighment tickets",
+        "NSBluetoothAlwaysUsageDescription": "Connect to RS232 weighbridge adapter",
+        "NSBluetoothPeripheralUsageDescription": "Connect to RS232 weighbridge adapter",
+        "NSLocationWhenInUseUsageDescription": "Required for Bluetooth scanning"
       }
     },
     "android": {
@@ -29,7 +32,13 @@
       "permissions": [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "WRITE_EXTERNAL_STORAGE",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_CONNECT",
+        "BLUETOOTH_SCAN",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ],
       "package": "com.mayuri.weighbridge"
     },

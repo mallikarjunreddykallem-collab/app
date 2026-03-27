@@ -10,10 +10,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useWeighbridgeStore } from '../../store/weighbridgeStore';
 import { weightSimulator } from '../../utils/weightSimulator';
+import { bluetoothService } from '../../services/bluetoothService';
 import { api } from '../../services/api';
 import { router } from 'expo-router';
 
@@ -40,6 +42,10 @@ export default function HomeScreen() {
   const { currentWeight, isWeightStable, setCurrentWeight, setWeightStable, currentRecord, setCurrentRecord } = useWeighbridgeStore();
   
   const [mode, setMode] = useState<'new' | 'first' | 'complete'>('new');
+  const [useBluetoothMode, setUseBluetoothMode] = useState(false);
+  const [bluetoothConnected, setBluetoothConnected] = useState(false);
+  
+  const [mode, setMode] = useState<'new' | 'first' | 'complete'>('new');
   const [formData, setFormData] = useState({
     ticket_no: '',
     vehicle_no: '',
@@ -55,15 +61,29 @@ export default function HomeScreen() {
   const [showCommodityPicker, setShowCommodityPicker] = useState(false);
   const [showTyrePicker, setShowTyrePicker] = useState(false);
 
-  // Weight simulator
+  // Weight simulator or Bluetooth
   useEffect(() => {
-    weightSimulator.start((weight, stable) => {
-      setCurrentWeight(Math.round(weight * 100) / 100);
-      setWeightStable(stable);
-    });
+    const checkBluetoothConnection = async () => {
+      const isConnected = await bluetoothService.isConnected();
+      setBluetoothConnected(isConnected);
+      if (isConnected) {
+        setUseBluetoothMode(true);
+      }
+    };
 
-    return () => weightSimulator.stop();
-  }, []);
+    checkBluetoothConnection();
+
+    if (!useBluetoothMode) {
+      // Use simulator
+      weightSimulator.start((weight, stable) => {
+        setCurrentWeight(Math.round(weight * 100) / 100);
+        setWeightStable(stable);
+      });
+
+      return () => weightSimulator.stop();
+    }
+    // Bluetooth mode handles weight updates through its own listener
+  }, [useBluetoothMode]);
 
   // Generate ticket number
   useEffect(() => {
