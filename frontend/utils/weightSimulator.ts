@@ -4,7 +4,7 @@ export class WeightSimulator {
   private targetWeight: number = 0;
   private isStabilizing: boolean = false;
   private interval: NodeJS.Timeout | null = null;
-  private callbacks: ((weight: number, stable: boolean) => void)[] = [];
+  private callbacks: Set<(weight: number, stable: boolean) => void> = new Set();
 
   constructor() {
     this.generateRandomWeight();
@@ -29,7 +29,7 @@ export class WeightSimulator {
 
   // Start continuous weight updates
   start(callback: (weight: number, stable: boolean) => void) {
-    this.callbacks.push(callback);
+    this.callbacks.add(callback);
     
     if (this.interval) return; // Already running
 
@@ -37,7 +37,13 @@ export class WeightSimulator {
       const weight = this.getFluctuatingWeight();
       const stable = this.isStabilizing;
       
-      this.callbacks.forEach(cb => cb(weight, stable));
+      this.callbacks.forEach(cb => {
+        try {
+          cb(weight, stable);
+        } catch (error) {
+          console.error('Weight callback error:', error);
+        }
+      });
     }, 500); // Update every 500ms
   }
 
@@ -47,7 +53,18 @@ export class WeightSimulator {
       clearInterval(this.interval);
       this.interval = null;
     }
-    this.callbacks = [];
+    this.callbacks.clear();
+  }
+
+  // Remove specific callback
+  removeCallback(callback: (weight: number, stable: boolean) => void) {
+    this.callbacks.delete(callback);
+    
+    // Stop interval if no callbacks left
+    if (this.callbacks.size === 0 && this.interval) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
   }
 
   // Simulate vehicle arriving on scale
@@ -97,6 +114,12 @@ export class WeightSimulator {
 
   isStable(): boolean {
     return this.isStabilizing;
+  }
+
+  // Clean up
+  destroy() {
+    this.stop();
+    this.callbacks.clear();
   }
 }
 

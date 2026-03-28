@@ -1,4 +1,5 @@
 from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -12,14 +13,22 @@ from models import (
     WeighmentRecord, WeighmentRecordCreate, WeighmentUpdate, 
     CompanySettings, ReportFilter, DashboardStats, WeighmentStatus, Weighment
 )
+from functools import lru_cache
+import asyncio
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
+# MongoDB connection with pooling
 mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
+client = AsyncIOMotorClient(
+    mongo_url,
+    maxPoolSize=50,
+    minPoolSize=10,
+    maxIdleTimeMS=30000,
+    serverSelectionTimeoutMS=5000,
+)
 db = client[os.environ['DB_NAME']]
 
 # Create the main app without a prefix
@@ -27,6 +36,10 @@ app = FastAPI(title="Mayuri Weighbridge API")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
+
+# Simple cache for settings
+settings_cache = {"data": None, "timestamp": 0}
+CACHE_TTL = 30  # 30 seconds
 
 # ==================== WEIGHMENT RECORDS ====================
 
@@ -188,22 +201,38 @@ async def export_records(
 
 @api_router.get("/settings", response_model=CompanySettings)
 async def get_settings():
-    """Get company settings"""
+    """Get company settings with caching"""
+    current_time = datetime.utcnow().timestamp()
+    
+    # Return cached if valid
+    if (settings_cache["data"] is not None and 
+        current_time - settings_cache["timestamp"] < CACHE_TTL):
+        return settings_cache["data"]
+    
     settings = await db.settings.find_one({'type': 'company'})
     if not settings:
         default_settings = CompanySettings()
         await db.settings.insert_one({**default_settings.dict(), 'type': 'company'})
+        settings_cache["data"] = default_settings
+        settings_cache["timestamp"] = current_time
         return default_settings
-    return CompanySettings(**settings)
+    
+    result = CompanySettings(**settings)
+    settings_cache["data"] = result
+    settings_cache["timestamp"] = current_time
+    return result
 
 @api_router.put("/settings")
 async def update_settings(settings: CompanySettings):
-    """Update company settings"""
+    """Update company settings and invalidate cache"""
     await db.settings.update_one(
         {'type': 'company'},
         {'$set': {**settings.dict(), 'type': 'company'}},
         upsert=True
     )
+    # Invalidate cache
+    settings_cache["data"] = settings
+    settings_cache["timestamp"] = datetime.utcnow().timestamp()
     return settings
 
 # ==================== SYNC ====================
