@@ -72,7 +72,7 @@ async def get_weighments(
     end_date: Optional[str] = None,
     commodity: Optional[str] = None
 ):
-    """Get all weighment records with optional filters"""
+    """Get all weighment records with optional filters - optimized with projection"""
     query = {}
     
     if status:
@@ -87,7 +87,28 @@ async def get_weighments(
     if commodity:
         query['commodity'] = commodity
     
-    weighments = await db.weighments.find(query).sort('created_at', -1).to_list(1000)
+    # Optimized: Fetch only necessary fields
+    projection = {
+        '_id': 0,
+        'id': 1,
+        'ticket_no': 1,
+        'vehicle_no': 1,
+        'commodity': 1,
+        'party_supplier': 1,
+        'destination': 1,
+        'tyre_count': 1,
+        'custom_tyre_count': 1,
+        'remarks': 1,
+        'weighments': 1,
+        'total_net': 1,
+        'status': 1,
+        'first_weighment_time': 1,
+        'completion_time': 1,
+        'created_at': 1,
+        'updated_at': 1
+    }
+    
+    weighments = await db.weighments.find(query, projection).sort('created_at', -1).limit(1000).to_list(1000)
     return [WeighmentRecord(**w) for w in weighments]
 
 @api_router.get("/weighments/{weighment_id}", response_model=WeighmentRecord)
@@ -149,15 +170,15 @@ async def delete_weighment(weighment_id: str):
 
 @api_router.get("/dashboard/stats", response_model=DashboardStats)
 async def get_dashboard_stats():
-    """Get dashboard statistics"""
+    """Get dashboard statistics - optimized with projection"""
     today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     today_end = today_start + timedelta(days=1)
     
-    # Today's completed trips
+    # Optimized: Only fetch total_net field for calculation
     today_records = await db.weighments.find({
         'created_at': {'$gte': today_start, '$lt': today_end},
         'status': WeighmentStatus.COMPLETED
-    }).to_list(1000)
+    }, {'total_net': 1, '_id': 0}).to_list(1000)
     
     today_trips = len(today_records)
     today_total_net = sum(r.get('total_net', 0) for r in today_records)
@@ -179,7 +200,7 @@ async def export_records(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None
 ):
-    """Export weighment records as JSON or CSV data"""
+    """Export weighment records as JSON or CSV data - optimized with projection"""
     query = {}
     
     if start_date and end_date:
@@ -188,7 +209,20 @@ async def export_records(
             '$lte': datetime.fromisoformat(end_date)
         }
     
-    records = await db.weighments.find(query).sort('created_at', -1).to_list(10000)
+    # Optimized: Fetch only necessary fields for export
+    projection = {
+        '_id': 0,
+        'ticket_no': 1,
+        'vehicle_no': 1,
+        'commodity': 1,
+        'party_supplier': 1,
+        'destination': 1,
+        'total_net': 1,
+        'status': 1,
+        'created_at': 1
+    } if format == "csv" else {'_id': 0}
+    
+    records = await db.weighments.find(query, projection).sort('created_at', -1).limit(5000).to_list(5000)
     
     if format == "csv":
         # Return CSV formatted data
@@ -246,27 +280,42 @@ async def update_settings(settings: CompanySettings):
 
 @api_router.post("/sync/push")
 async def sync_push(records: List[dict]):
-    """Receive records from mobile app"""
+    """Receive records from mobile app - optimized with bulk write"""
+    if not records:
+        return {"message": "No records to sync", "count": 0}
+    
+    # Optimized: Use bulk_write instead of loop
+    from pymongo import UpdateOne
+    
+    operations = []
     for record in records:
         if not record.get('id'):
             record['id'] = str(uuid.uuid4())
         
-        await db.weighments.update_one(
-            {'id': record['id']},
-            {'$set': record},
-            upsert=True
+        operations.append(
+            UpdateOne(
+                {'id': record['id']},
+                {'$set': record},
+                upsert=True
+            )
         )
+    
+    # Execute all operations in a single batch
+    if operations:
+        await db.weighments.bulk_write(operations, ordered=False)
     
     return {"message": f"Pushed {len(records)} records successfully", "count": len(records)}
 
 @api_router.get("/sync/pull")
 async def sync_pull(last_sync: Optional[str] = None):
-    """Send records to mobile app"""
+    """Send records to mobile app - optimized with projection and limit"""
     query = {}
     if last_sync:
         query['updated_at'] = {'$gt': datetime.fromisoformat(last_sync)}
     
-    records = await db.weighments.find(query).to_list(10000)
+    # Optimized: Add projection and limit
+    projection = {'_id': 0}
+    records = await db.weighments.find(query, projection).limit(1000).to_list(1000)
     # Convert to WeighmentRecord models to handle serialization properly
     serialized_records = [WeighmentRecord(**record).dict() for record in records]
     return {"data": serialized_records, "count": len(serialized_records)}
